@@ -1,6 +1,6 @@
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
-  "http://localhost:8000";
+// Empty string keeps requests same-origin via Next.js /api/* rewrites
+// so GitHub OAuth session cookies work as first-party cookies in all browsers.
+export const API_BASE_URL = "";
 
 export interface GitHubRepository {
   id: number;

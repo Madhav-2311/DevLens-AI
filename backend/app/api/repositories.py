@@ -56,19 +56,25 @@ async def clone_github_repository(
             headers=headers,
         )
 
+    is_rate_limited = (
+        response.status_code == 403
+        and not session
+        and response.headers.get("x-ratelimit-remaining") == "0"
+    )
+
     if response.status_code == 404:
         raise HTTPException(
             status_code=404,
             detail=f"GitHub repository '{data.owner}/{data.repo}' was not found or is not accessible.",
         )
 
-    if response.status_code in (401, 403):
+    if response.status_code in (401, 403) and not is_rate_limited:
         raise HTTPException(
             status_code=response.status_code,
             detail="GitHub denied access to this repository. Check your OAuth session or permissions.",
         )
 
-    if response.status_code != 200:
+    if response.status_code != 200 and not is_rate_limited:
         raise HTTPException(
             status_code=502,
             detail={
@@ -77,37 +83,50 @@ async def clone_github_repository(
             },
         )
 
-    github_repo = response.json()
+    if is_rate_limited:
+        owner_login = data.owner
+        repo_name = data.repo
+        repo_url = f"https://github.com/{data.owner}/{data.repo}"
+        is_private = False
+        default_branch = None
+    else:
+        github_repo = response.json()
 
-    if github_repo.get("private"):
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                "Private repository cloning is not yet supported with the current "
-                "OAuth scope (read:user public_repo). Enable the 'repo' scope and "
-                "authenticated Git transport to clone private repositories."
-            ),
-        )
+        if github_repo.get("private"):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Private repository cloning is not yet supported with the current "
+                    "OAuth scope (read:user public_repo). Enable the 'repo' scope and "
+                    "authenticated Git transport to clone private repositories."
+                ),
+            )
 
-    size_kb = int(github_repo.get("size") or 0)
-    if CLONE_MAX_SIZE_MB > 0 and size_kb > CLONE_MAX_SIZE_MB * 1024:
-        raise HTTPException(
-            status_code=413,
-            detail=(
-                f"Repository size ({size_kb / 1024:.1f} MB) exceeds the configured "
-                f"limit of {CLONE_MAX_SIZE_MB} MB."
-            ),
-        )
+        size_kb = int(github_repo.get("size") or 0)
+        if CLONE_MAX_SIZE_MB > 0 and size_kb > CLONE_MAX_SIZE_MB * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail=(
+                    f"Repository size ({size_kb / 1024:.1f} MB) exceeds the configured "
+                    f"limit of {CLONE_MAX_SIZE_MB} MB."
+                ),
+            )
+
+        owner_login = github_repo["owner"]["login"]
+        repo_name = github_repo["name"]
+        repo_url = github_repo.get("html_url")
+        is_private = bool(github_repo.get("private"))
+        default_branch = github_repo.get("default_branch")
 
     try:
         return await run_in_threadpool(
             clone_repository,
-            github_repo["owner"]["login"],
-            github_repo["name"],
+            owner_login,
+            repo_name,
             reclone=data.reclone,
-            repo_url=github_repo.get("html_url"),
-            is_private=bool(github_repo.get("private")),
-            default_branch=github_repo.get("default_branch"),
+            repo_url=repo_url,
+            is_private=is_private,
+            default_branch=default_branch,
         )
     except FileExistsError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
