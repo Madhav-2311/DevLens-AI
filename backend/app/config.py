@@ -26,6 +26,9 @@ GITHUB_CLIENT_SECRET = os.getenv("GITHUB_CLIENT_SECRET")
 GITHUB_REDIRECT_URI = os.getenv("GITHUB_REDIRECT_URI")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
 SECRET_KEY = os.getenv("SECRET_KEY")
+# Optional dedicated Fernet key for encrypting stored OAuth access tokens.
+# Falls back to a SHA-256 key derived from SECRET_KEY when unset.
+TOKEN_ENCRYPTION_KEY = os.getenv("TOKEN_ENCRYPTION_KEY")
 
 # Cookie & security settings.
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"

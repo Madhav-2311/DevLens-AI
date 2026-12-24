@@ -147,3 +147,17 @@ def initialize_database() -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_chunks_repo_path ON indexed_chunks(repository_id, rel_path)"
         )
+
+        # Encrypt any existing plaintext OAuth access tokens at rest.
+        from app.security import encrypt_token, is_encrypted_token
+
+        rows = connection.execute(
+            "SELECT session_id, access_token FROM oauth_sessions"
+        ).fetchall()
+        for row in rows:
+            token = row["access_token"]
+            if token and not is_encrypted_token(token):
+                connection.execute(
+                    "UPDATE oauth_sessions SET access_token = ? WHERE session_id = ?",
+                    (encrypt_token(token), row["session_id"]),
+                )

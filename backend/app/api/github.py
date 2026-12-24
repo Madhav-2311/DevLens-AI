@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from app.config import COOKIE_SAMESITE, COOKIE_SECURE
 from app.db import get_connection
 from app.dependencies import get_authenticated_session
+from app.security import encrypt_token
 from app.services.github_oauth import (
     CLIENT_ID,
     CLIENT_SECRET,
@@ -121,7 +122,7 @@ async def github_callback(
             INSERT INTO oauth_sessions (session_id, access_token, github_login)
             VALUES (?, ?, ?)
             """,
-            (session_id, access_token, github_login_name),
+            (session_id, encrypt_token(access_token), github_login_name),
         )
 
     response = RedirectResponse(url=f"{FRONTEND_URL}/dashboard", status_code=303)

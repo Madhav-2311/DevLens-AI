@@ -1,6 +1,7 @@
 from fastapi import HTTPException, Request
 
 from app.db import get_connection
+from app.security import decrypt_token
 
 
 def get_optional_session(request: Request) -> dict[str, str] | None:
@@ -21,9 +22,14 @@ def get_optional_session(request: Request) -> dict[str, str] | None:
     if not row:
         return None
 
+    try:
+        access_token = decrypt_token(row["access_token"])
+    except RuntimeError:
+        return None
+
     return {
         "session_id": row["session_id"],
-        "access_token": row["access_token"],
+        "access_token": access_token,
         "github_login": row["github_login"],
     }
 
